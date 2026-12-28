@@ -1,6 +1,13 @@
 {
   "keysquest": {
-    ".read": true,
-    ".write": true
+    "joueurs": {
+      ".read": true,
+      ".write": true
+    },
+    "diagnostics": {
+      "$id": {
+        ".write": "!data.exists() && newData.exists()"
+      }
+    }
   }
 }

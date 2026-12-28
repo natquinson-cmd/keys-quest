@@ -6,12 +6,29 @@ export function dateKey(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function normMission(m = {}) {
-  return { stars: m.stars || 0, best: m.best || 0, attempts: m.attempts || 0, first: m.first || null, last: m.last || null };
+// La base Firebase est ouverte : tout ce qui en vient est borné, pour qu'une valeur abîmée
+// ou malveillante ne puisse ni casser l'affichage ni bloquer l'appli.
+const num = (v, lo, hi) => {
+  const n = typeof v === 'number' ? v : Number.NaN;
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo;
+};
+const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+function normMission(m) {
+  m = m && typeof m === 'object' ? m : {};
+  return {
+    stars: Math.round(num(m.stars, 0, 3)),
+    best: num(m.best, 0, 1),
+    attempts: Math.round(num(m.attempts, 0, 100000)),
+    first: day(m.first),
+    last: day(m.last),
+  };
 }
 
-function normSession(s = {}) {
-  return { date: s.date || '', minutes: s.minutes || 0, missions: s.missions || 0 };
+function normSession(s) {
+  s = s && typeof s === 'object' ? s : {};
+  return { date: day(s.date) || '', minutes: num(s.minutes, 0, 1440), missions: Math.round(num(s.missions, 0, 1000)) };
 }
 
 function mapValues(obj, fn) {
@@ -24,11 +41,11 @@ export function normalize(p) {
   p = p || {};
   return {
     v: 1,
-    player: p.player || '',
+    player: text(p.player, 40),
     missions: mapValues(p.missions, normMission),
     sessions: mapValues(p.sessions, normSession),
-    feedback: mapValues(p.feedback, (f) => ({ value: f.value, at: f.at || 0 })),
-    createdAt: p.createdAt || null,
+    feedback: mapValues(p.feedback, (f) => ({ value: text(f && f.value, 20), at: num(f && f.at, 0, 8.64e15) })),
+    createdAt: num(p.createdAt, 0, 8.64e15) || null,
   };
 }
 
@@ -72,6 +89,7 @@ export function xpOf(p) {
 }
 
 export function levelOf(xp) {
+  xp = num(xp, 0, 1e7); // environ 630 niveaux au plus : la boucle reste courte
   let level = 1;
   let start = 0;
   let step = 100;

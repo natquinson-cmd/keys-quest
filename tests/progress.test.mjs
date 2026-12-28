@@ -224,3 +224,34 @@ test('play and ear missions can come back as review', () => {
   let p = recordResult(emptyProgress('noah'), 'w0-1', { stars: 2, accuracy: 1 }, day('2026-12-20'));
   assert.ok(buildDailySession(p, w).some((i) => i.kind === 'review' && i.missionId === 'w0-1'));
 });
+
+// Données venues de Firebase (règle ouverte) : rien ne doit bloquer ou casser l'appli.
+test('hostile numbers from the cloud are clamped to sane values', () => {
+  const n = normalize({
+    player: { x: 1 },
+    missions: { 'w0-1': { stars: 1e308, best: 'beaucoup', attempts: -5, first: { a: 1 }, last: 42 } },
+    sessions: { s: { date: 7, minutes: 1e300, missions: 1e9 } },
+    feedback: { 'w0-1': { value: { x: 1 }, at: 'demain' } },
+    createdAt: 'hier',
+  });
+  assert.deepEqual(n.missions['w0-1'], { stars: 3, best: 0, attempts: 0, first: null, last: null });
+  assert.deepEqual(n.sessions.s, { date: '', minutes: 1440, missions: 1000 });
+  assert.equal(n.player, '');
+  assert.equal(n.feedback['w0-1'].at, 0);
+  assert.equal(n.createdAt, null);
+});
+
+test('valid progress goes through normalize unchanged', () => {
+  const p = recordResult(emptyProgress('Test'), 'w0-2', { stars: 2, accuracy: 0.8 }, new Date('2026-12-28T10:00:00'));
+  const n = normalize(addPractice(p, '2026-12-28_x', '2026-12-28', 12.5, 1));
+  assert.deepEqual(n.missions['w0-2'], { stars: 2, best: 0.8, attempts: 1, first: '2026-12-28', last: '2026-12-28' });
+  assert.deepEqual(n.sessions['2026-12-28_x'], { date: '2026-12-28', minutes: 12.5, missions: 1 });
+});
+
+test('levelOf returns quickly even for an absurd XP total', () => {
+  const t = Date.now();
+  const r = levelOf(1e308);
+  assert.ok(Date.now() - t < 50, 'too slow');
+  assert.ok(Number.isFinite(r.level) && r.level > 1);
+  assert.equal(levelOf(NaN).level, 1);
+});
