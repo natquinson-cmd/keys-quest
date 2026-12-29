@@ -90,7 +90,8 @@ export function starsFromAccuracy(accuracy, tempoRatio = 1) {
 
 // Mode en rythme : chaque note attendue ({ t, d, m } en temps) cherche l'événement joué le plus
 // proche ({ timeMs, midi }, temps mesuré depuis le premier temps).
-export function scoreRhythm(notes, events, { bpm, tempoRatio = 1, windowMs = 160 }) {
+// slowest : Noah joue déjà au tempo le plus lent de la mission (pas de conseil « plus lent »).
+export function scoreRhythm(notes, events, { bpm, tempoRatio = 1, windowMs = 160, slowest = false }) {
   const beatMs = 60000 / (bpm * tempoRatio);
   const range = windowMs * 1.5;
   const used = new Set();
@@ -139,7 +140,11 @@ export function scoreRhythm(notes, events, { bpm, tempoRatio = 1, windowMs = 160
   let tip;
   if (firstWrong) tip = `Attention à la note ${firstWrong.i + 1}. ${firstWrong.hint}.`;
   else if (extras >= Math.max(2, notes.length / 8)) tip = 'Il y a des notes en trop. Joue seulement quand une note est prévue.';
-  else if (missed > 0) tip = 'Des notes passent à la trappe. Essaie un tempo plus lent.';
+  else if (missed > 0) {
+    tip = slowest
+      ? "Des notes passent à la trappe. Écoute d'abord, puis suis la touche qui s'allume."
+      : 'Des notes passent à la trappe. Essaie un tempo plus lent.';
+  }
   else if (meanDelta > 50) tip = 'Tu es un peu en retard. Prépare ton doigt avant le beat.';
   else if (meanDelta < -50) tip = 'Tu te précipites un peu. Écoute bien le beat.';
   else if (tempoRatio < 1) tip = 'Parfait ! Essaie le tempo au-dessus.';

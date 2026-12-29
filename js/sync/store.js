@@ -20,6 +20,20 @@ export function playerIdOf(name) {
   return id || 'joueur';
 }
 
+// Rapport de diagnostic : « envoyé » seulement quand Firebase a confirmé l'écriture.
+export function sendDiagnosticTo(db, payload, { player = '', timeoutMs = 8000 } = {}) {
+  if (!db) return Promise.resolve(false);
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); });
+  let write;
+  try {
+    write = Promise.resolve(db.ref(`${ROOT}/diagnostics`).push({ ...payload, player, at: Date.now() })).then(() => true, () => false);
+  } catch {
+    write = Promise.resolve(false);
+  }
+  return Promise.race([write, late]).finally(() => clearTimeout(timer));
+}
+
 function firebaseDb() {
   const fb = window.firebase;
   if (!fb || !fb.database) return null;
@@ -102,14 +116,6 @@ export function createStore(name) {
       return () => listeners.delete(cb);
     },
     status: () => status,
-    sendDiagnostic(payload) {
-      try {
-        if (!db) return false;
-        db.ref(`${ROOT}/diagnostics`).push({ ...payload, player: playerId, at: Date.now() });
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    sendDiagnostic: (payload) => sendDiagnosticTo(db, payload, { player: playerId }),
   };
 }

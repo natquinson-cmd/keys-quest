@@ -315,10 +315,12 @@ export function reglages(root, ctx) {
   const offBus = input.bus.on(() => { if (diagCard.open) renderDiag(); });
   const offStatus = input.onMidiStatus(renderDiag);
   diagCard.addEventListener('toggle', renderDiag);
-  sendBtn.addEventListener('click', () => {
-    const sent = ctx.store.sendDiagnostic(snapshot());
+  sendBtn.addEventListener('click', async () => {
     sendBtn.disabled = true;
-    sendBtn.textContent = sent ? 'Envoyé, merci !' : 'Pas de connexion, réessaie plus tard';
+    sendBtn.textContent = 'Envoi…';
+    const sent = await ctx.store.sendDiagnostic(snapshot());
+    sendBtn.textContent = sent ? 'Envoyé, merci !' : 'Pas envoyé, réessaie plus tard';
+    sendBtn.disabled = sent;
   });
   return () => { offBus(); offStatus(); };
 }

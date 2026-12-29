@@ -10,6 +10,7 @@ import { createLane } from './lane.js';
 import { audioContext, ensureAudio, device, heardBeat } from '../audio/engine.js';
 import { keyTone, playSteps, playLine, soundGroup } from '../audio/synth.js';
 import { BeatPlayer } from '../audio/beat.js';
+import { createScope } from './scope.js';
 
 const TYPE_ICON = { lesson: '📖', play: '🎹', rhythm: '🥁', ear: '👂', boss: '🎵' };
 export const typeIcon = (m) => (m.warmup ? '🔥' : TYPE_ICON[m.type] || '🎹');
@@ -80,6 +81,8 @@ export function renderMission(root, ctx, id, params) {
   const body = h('div', { class: 'mission-body' });
   root.append(body);
   const cleanups = [];
+  const scope = createScope();
+  cleanups.push(() => scope.close());
   let lastLog = performance.now();
   let resultShown = false;
 
@@ -128,7 +131,7 @@ export function renderMission(root, ctx, id, params) {
     overlay.append(h('div', { class: 'sheet' },
       h('div', { class: 'stars' }, [0, 1, 2].map((i) => h('span', { class: i < stars ? '' : 'off' }, '★'))),
       h('h2', { text: titles[Math.max(0, Math.min(3, stars))] }),
-      h('p', { class: 'tip', text: stars === 0 && !tip ? 'Essaie un tempo plus lent, ça va venir.' : tip }),
+      h('p', { class: 'tip', text: stars === 0 && !tip ? 'Rejoue-la, ça va venir.' : tip }),
       h('div', { class: 'xp-gain', text: (xpAfter > xpBefore ? `+${xpAfter - xpBefore} XP` : 'Entraînement en plus 💪') + (lvl > lvlBefore ? ` · Niveau ${lvl} !` : '') }),
       h('div', { class: 'stack' },
         stars >= 1 ? h('button', { class: 'btn primary', onclick: () => { overlay.remove(); ctx.go(nextTarget()); } }, 'Suivant ➜') : null,
@@ -146,7 +149,7 @@ export function renderMission(root, ctx, id, params) {
     if (attempts >= GIVE_UP_AFTER) giveUp.hidden = false;
   };
 
-  const kit = { ctx, m, finish, countAttempt, giveUp, cleanups };
+  const kit = { ctx, m, finish, countAttempt, giveUp, cleanups, scope };
   if (m.type === 'lesson') renderLesson(body, kit);
   else if (m.type === 'play') renderPlay(body, kit);
   else if (m.type === 'rhythm') renderRhythm(body, kit);
@@ -185,7 +188,7 @@ function renderLesson(body, { ctx, m, finish, cleanups }) {
   keyboardDock(body, ctx, cleanups);
 }
 
-function renderPlay(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
+function renderPlay(body, { ctx, m, finish, countAttempt, giveUp, cleanups, scope }) {
   let matcher = new StepMatcher(m.steps);
   let missRun = 0;
   const counter = h('div', { class: 'muted small center' });
@@ -248,13 +251,14 @@ function renderPlay(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
   cleanups.push(() => voice.stop());
   listen.addEventListener('click', async () => {
     const c = await ensureAudio();
+    if (!scope.alive) return;
     playSteps(m.steps.slice(matcher.done ? 0 : matcher.index), 80, c.currentTime + 0.1, voice.fresh());
   });
   restart.addEventListener('click', () => { countAttempt(); reset(); });
   show();
 }
 
-function renderRhythm(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
+function renderRhythm(body, { ctx, m, finish, countAttempt, giveUp, cleanups, scope }) {
   const done = (ctx.store.get().missions[m.id]?.stars || 0) >= 1;
   let ratio = done ? 1 : m.tempos[0];
   const beat = new BeatPlayer();
@@ -297,6 +301,7 @@ function renderRhythm(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) 
   async function run(mode) {
     stop();
     await ensureAudio();
+    if (!scope.alive) return; // écran quitté pendant que le son se réveillait
     lane.reset();
     listenBtn.disabled = true;
     playBtn.disabled = true;
@@ -345,7 +350,7 @@ function renderRhythm(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) 
   }
 
   function judge(events) {
-    const r = scoreRhythm(m.notes, events, { bpm: m.bpm, tempoRatio: ratio });
+    const r = scoreRhythm(m.notes, events, { bpm: m.bpm, tempoRatio: ratio, slowest: ratio === Math.min(...m.tempos) });
     r.perNote.forEach((p, i) => lane.mark(i, p.status));
     countAttempt();
     fb.className = r.stars >= 1 ? 'feedback ok' : 'feedback info';
@@ -366,7 +371,7 @@ function renderRhythm(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) 
   playBtn.addEventListener('click', () => run('play'));
 }
 
-function renderEar(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
+function renderEar(body, { ctx, m, finish, countAttempt, giveUp, cleanups, scope }) {
   let rounds = pickRounds(m.pool, m.rounds);
   let round = 0;
   let errors = 0;
@@ -386,6 +391,7 @@ function renderEar(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
   cleanups.push(() => voice.stop());
   const playTarget = async () => {
     const c = await ensureAudio();
+    if (!scope.alive) return;
     keyTone(rounds[round], c.currentTime + 0.05, 0.9, 100, voice.fresh());
   };
   const startRound = () => {
@@ -406,7 +412,7 @@ function renderEar(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
       fb.className = 'feedback ok';
       fb.textContent = `${praise()} C'était ${pcName(rounds[round])}.`;
       waiting = true;
-      setTimeout(() => {
+      scope.later(() => {
         round++;
         if (round < rounds.length) startRound();
         else {
@@ -430,7 +436,7 @@ function renderEar(body, { ctx, m, finish, countAttempt, giveUp, cleanups }) {
         fb.textContent = `C'est ${pcName(rounds[round])}, la touche qui brille.`;
       } else {
         fb.textContent = 'Pas encore. Réécoute et réessaie.';
-        setTimeout(playTarget, 500);
+        scope.later(playTarget, 500);
       }
     }
   });

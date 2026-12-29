@@ -162,3 +162,23 @@ test('diagnostic log keeps the last 10 musical messages and only counts clock an
   assert.equal(log.entries().length, 10);
   assert.equal(log.entries().at(-1).bytes, '80 47 00');
 });
+
+test('unplugging the keyboard releases the notes it was holding', async () => {
+  const access = fakeAccess();
+  const bus = createInputBus();
+  const events = [];
+  bus.on((ev) => events.push(ev));
+  await connectMidi(bus, { access: Promise.resolve(access), toTimeMs: (t) => t });
+  const keys = fakeInput('GO:KEYS');
+  access.plug(keys);
+  keys.onmidimessage({ data: new Uint8Array([0x90, 60, 99]), timeStamp: 1 });
+  keys.onmidimessage({ data: new Uint8Array([0x90, 64, 99]), timeStamp: 2 });
+  keys.onmidimessage({ data: new Uint8Array([0x80, 64, 0]), timeStamp: 3 });
+  bus.emit({ type: 'on', midi: 67, velocity: 80, timeMs: 4, source: 'screen' });
+  access.unplug(keys);
+  assert.deepEqual([...bus.held()], [67]);
+  const last = events.at(-1);
+  assert.equal(last.type, 'off');
+  assert.equal(last.midi, 60);
+  assert.equal(last.source, 'midi');
+});

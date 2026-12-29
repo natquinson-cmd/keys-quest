@@ -35,17 +35,32 @@ export async function connectMidi(bus, { access, toTimeMs = (t) => t, onStatus =
     return NONE;
   }
 
-  const handler = (e) => {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  // Notes tenues par clavier : relâchées si le câble est débranché pendant qu'une touche est enfoncée.
+  const heldBy = new Map();
+  const handlerFor = (id) => (e) => {
     onRaw(e.data);
     const msg = parseMidiMessage(e.data);
     if (!msg || msg.type === 'pedal') return;
-    const stamp = e.timeStamp || (typeof performance !== 'undefined' ? performance.now() : 0);
+    if (!heldBy.has(id)) heldBy.set(id, new Set());
+    if (msg.type === 'on') heldBy.get(id).add(msg.midi);
+    else heldBy.get(id).delete(msg.midi);
+    const stamp = e.timeStamp || now();
     bus.emit({ type: msg.type, midi: msg.midi, velocity: msg.velocity, timeMs: toTimeMs(stamp), source: 'midi' });
   };
   const connected = () => [...ma.inputs.values()].filter((i) => i.state !== 'disconnected');
   const inputNames = () => connected().map((i) => i.name || 'Clavier MIDI');
+  const releaseGone = () => {
+    const live = new Set(connected().map((i) => i.id));
+    for (const [id, notes] of heldBy) {
+      if (live.has(id)) continue;
+      heldBy.delete(id);
+      for (const midi of notes) bus.emit({ type: 'off', midi, velocity: 0, timeMs: toTimeMs(now()), source: 'midi' });
+    }
+  };
   const refresh = () => {
-    for (const input of connected()) input.onmidimessage = handler;
+    for (const input of connected()) input.onmidimessage = handlerFor(input.id);
+    releaseGone();
     const names = inputNames();
     onStatus(names.length ? 'connected' : 'none', names);
   };

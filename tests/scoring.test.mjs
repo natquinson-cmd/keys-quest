@@ -146,3 +146,11 @@ test('keys pressed during the count-in are not counted', () => {
   assert.equal(r.stars, 3);
   assert.doesNotMatch(r.tip, /en trop/);
 });
+
+test('missed notes suggest a slower tempo, except when already at the slowest one', () => {
+  const half = (ratio) => at(80, ratio).filter((_, i) => i % 2 === 0);
+  assert.match(scoreRhythm(line, half(1), { bpm: 80 }).tip, /tempo plus lent/);
+  const slowest = scoreRhythm(line, half(0.7), { bpm: 80, tempoRatio: 0.7, slowest: true });
+  assert.doesNotMatch(slowest.tip, /tempo plus lent/);
+  assert.match(slowest.tip, /Écoute d'abord/);
+});

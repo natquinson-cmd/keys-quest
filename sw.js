@@ -3,7 +3,7 @@ const VERSION = 'kq-v1a-1';
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/app-input.js',
-  'js/ui/dom.js', 'js/ui/screens.js', 'js/ui/mission.js', 'js/ui/keyboard.js', 'js/ui/lane.js', 'js/ui/setup.js', 'js/ui/onboarding.js',
+  'js/ui/dom.js', 'js/ui/screens.js', 'js/ui/mission.js', 'js/ui/keyboard.js', 'js/ui/lane.js', 'js/ui/setup.js', 'js/ui/onboarding.js', 'js/ui/scope.js',
   'js/input/bus.js', 'js/input/midi.js', 'js/input/qwerty.js', 'js/input/calib-math.js',
   'js/audio/engine.js', 'js/audio/synth.js', 'js/audio/beat.js', 'js/audio/calibration.js',
   'js/music/notes.js',
